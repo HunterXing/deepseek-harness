@@ -1,0 +1,4 @@
+# The .ci patches are unified diffs: a blank context line is a single space.
+# `git diff --check` (pre-commit / CI) would flag that as trailing whitespace.
+# Scoped to .ci/ so the repo-root .gitattributes stays byte-identical to upstream.
+*.patch -whitespace
