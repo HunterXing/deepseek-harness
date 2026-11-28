@@ -2,15 +2,12 @@ diff --git a/apps/desktop/scripts/electron-builder-config.mjs b/apps/desktop/scr
 index 1fb787803c..9426354581 100644
 --- a/apps/desktop/scripts/electron-builder-config.mjs
 +++ b/apps/desktop/scripts/electron-builder-config.mjs
-@@ -20,7 +20,7 @@
-   resolveWindowsUpdatePublisher,
-   scrubWindowsSigningEnvironment,
- } from './windows-sign.mjs'
--import { resolveDesktopAutoUpdateConfig } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
-+import { resolveDesktopAutoUpdateConfig, resolveDesktopAutoUpdateTarget } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
- import { resolveDesktopBuildCommit } from './desktop-build-commit.mjs'
- import { resolveDesktopBuildVersion } from './desktop-build-version.mjs'
- import { resolveDesktopPolicyEnvironment } from './desktop-policy-environment.mjs'
+@@ -24,4 +24,5 @@
+ import {
+   resolveDesktopAutoUpdateConfig,
++  resolveDesktopAutoUpdateTarget,
+   resolveDesktopUpdateChannel,
+ } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
 @@ -90,7 +90,12 @@
    if (windowsSigner !== undefined) {
      installWindowsNsisBootstrapSigner({ sign: windowsSigner })
@@ -71,14 +68,12 @@ diff --git a/apps/desktop/src/update-coordinator.ts b/apps/desktop/src/update-co
 index 29cf2d88..2bd9a596 100644
 --- a/apps/desktop/src/update-coordinator.ts
 +++ b/apps/desktop/src/update-coordinator.ts
-@@ -6,6 +6,7 @@ import { app } from 'electron'
- import electronUpdater, { type AppUpdater, type ProgressInfo, type UpdateInfo, type UpdateCheckResult } from 'electron-updater'
- import { gt, valid } from 'semver'
+@@ -8,4 +8,5 @@ import { app } from 'electron'
  import type { DesktopUpdateState } from './ipc.ts'
 +import { quitInstallByReplacingBundle } from './update-replace.ts'
  import { DesktopUpdateHttpExecutor } from './updates/electron-updater/http-executor.ts'
+ import { installDesktopUpdateProvider } from './updates/electron-updater/provider.ts'
  import { DesktopUpdatePreparationError, downloadFailureDetails } from './update-error.ts'
- import type { DesktopUpdateChannel } from './update-channel.ts'
 @@ -215,7 +216,9 @@ export class DesktopUpdateCoordinator {
          if (!await this.beforeRestart()) return this.setState({ phase: 'ready', version })
          this.assertLive()
