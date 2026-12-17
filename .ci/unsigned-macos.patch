@@ -18,7 +18,7 @@ index 1fb787803c..9426354581 100644
 +  // 而上游的 publicUrl 是 COS 目录布局 + 必须的 DOWNLOAD_*_COS_BUCKET 等凭据，runner 上没有。
 +  // 所以不调上游的解析函数，feed 直接由 target 推导。
 +  const target = resolveDesktopAutoUpdateTarget(resolvedPlatform, resolvedArch)
-+  const update = { target, channel: 'nightly', publicUrl: `https://github.com/HunterXing/deepseek-harness/releases/download/ci-${target}/` }
++  const update = { target, channel: 'nightly', publicUrl: `https://gitea.fibona.cn/hunterxing/deepseek-harness/releases/download/ci-${target}/` }
    if (preparedRuntime !== undefined) buildPaths.dsh = preparedRuntime
    // electron-builder merges extraMetadata into the packaged manifest, so a build version here reaches
    // the artifact names, the update feed, and the installed app.getVersion() the updater compares against.
@@ -51,9 +51,10 @@ diff --git a/apps/desktop/src/main.ts b/apps/desktop/src/main.ts
 index b4b8153b7f..1e1e8ce2ea 100644
 --- a/apps/desktop/src/main.ts
 +++ b/apps/desktop/src/main.ts
-@@ -1335,6 +1335,12 @@ async function main(): Promise<void> {
- 
- const ownsDesktopInstance = claimDesktopSingleInstance(app, () => { focusPrimaryWindow() })
+@@ -1852,7 +1852,13 @@ const ownsDesktopInstance = claimDesktopSingleInstance(app, (data) => {
+   })
+   void appImageWork.then(() => { focusPrimaryWindow(true) })
+ }, launchIdentity)
  
 +// [dsh-local] 更新器走 Electron session（Chromium 网络栈）。经本地代理下载 393MB 产物时，
 +// QUIC/HTTP2 会在接近结束时以 net::ERR_HTTP2_PROTOCOL_ERROR 中断，而 curl 走同一地址正常。
