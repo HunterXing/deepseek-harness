@@ -13,9 +13,10 @@
 
 name: Build desktop artifacts
 
+# 2026-12-17 起：默认构建已改到本地（Debian 调度 → 家里 Mac mini M4 → Gitea Release ci-mac-*，
+# 更新源 = https://gitea.fibona.cn/hunterxing/deepseek-harness/releases/download/ci-<target>/）。
+# 这里只保留 workflow_dispatch 作应急手动入口，不再随 push 自动跑（GitHub 托管 macOS runner 配额有限）。
 on:
-  push:
-    branches: [master]
   workflow_dispatch:
 
 # 公开仓库的 GitHub 托管 runner 免费且不限量；改私有会开始计费，
