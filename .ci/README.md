@@ -9,7 +9,7 @@
 
 | 文件 | 改什么 |
 |---|---|
-| `apps/desktop/scripts/electron-builder-config.mjs` | 未签名也解析更新配置并写出 `app-update.yml`（上游是 `unsigned ? undefined : …`，去掉会让内置更新器 `enabled()` 判空、OTA 整体停用）；未签名包的 `publicUrl` 覆盖为 `https://github.com/HunterXing/deepseek-harness/releases/download/ci-<target>/`（`origin` / `keyPrefix` 保留上游解析值）；`forceCodeSigning` / `notarize` / `dmg.sign` 随 unsigned；跳过 afterSign 验签与 dmg 公证；`artifactName` 加 `-unsigned` 后缀 |
+| `apps/desktop/scripts/electron-builder-config.mjs` | 未签名也写出 `app-update.yml`（上游是 `unsigned ? undefined : …`，去掉会让内置更新器 `enabled()` 判空、OTA 整体停用）；mac 的 feed 覆盖为 `https://gitea.fibona.cn/hunterxing/deepseek-harness/releases/download/ci-<target>/`（`origin` / `keyPrefix` 保留上游解析值）；**linux 保持 `update=undefined`**（不写 `app-update.yml`，手工下载升级）；`forceCodeSigning` / `notarize` / `dmg.sign` 随 unsigned；跳过 afterSign 验签与 dmg 公证；`artifactName` 加 `-unsigned` 后缀 |
 | `apps/desktop/scripts/prepare-package-set.ts` | `tar -xOzf` 改用 `cwd` + basename 读取清单：GNU tar 把 Windows 绝对路径的冒号当远程主机分隔符，在 `D:\...` 上以 exit 2 失败 |
 | `apps/desktop/src/main.ts` | 安装走自研替换，不再交给 Squirrel.Mac；HTTP 传输禁用 HTTP/2 与 QUIC（Chromium 栈经代理传大文件会 `ERR_HTTP2_PROTOCOL_ERROR`） |
 | `apps/desktop/src/update-coordinator.ts` | 接入自研替换 |
@@ -149,46 +149,36 @@ git apply --check -R -p1 /tmp/newpatch.diff   # 反向能应用 == 补丁与工�
 
 公证可以在 CI 侧完成，Apple 不要求构建机是 Mac。
 
-## `linux.patch`
+## Linux 目标：上游自 0.3.0 起原生支持，`linux.patch` 已退役
 
-Linux（`linux-x64` → AppImage）的接线补丁（**17 个文件，+90/−50**）。
-`unsigned-macos.patch` 打完再打这一份；两份都只在构建期应用，用完即弃。
+2026-12-19：上游 0.3.0 把 Linux 目标做进了桌面打包链，fork 侧的 `.ci/linux.patch`（17 文件 / +90−50）整体失效并已删除——
+它不是"上游改了行号"，而是它加的东西上游全都有了：
 
-上游的桌面打包链只认 `mac-arm64` / `mac-x64` / `win-x64` 三个目标，Linux 是从零接上去的：
+- `package-target.ts` 有 `linux-x64` 目标（要求 Linux x64 宿主机），`--unsigned` 走 `localUnsignedPackageEnvironment()`；
+- `desktop-build-paths.mjs` / `desktop-auto-update-environment.mjs` / `desktop-publish-targets.ts` / `desktop-release-store.ts` / `desktop-upload-plan.ts` / `desktop-toolchain-preflight.ts` 都带 linux；
+- `electron-builder-config.mjs` 自带 `linux` 段（`executableName: deepseek-harness`、AppImage、appimage toolset 1.0.3），unsigned 时 `policy` 为 `undefined`；
+- `prepare-runtime.ts` / `prepare-dsh.ts` 用 `preparedElectronExecutable()` / `desktopTargetPlatform()` 认 Linux 解包后的顶层 `electron`；`prepare-cli.ts` 非 Windows 都 chmod 0755；
+- `smoke-packaged-runtime.ts` 走 `unpackedDesktopPaths(artifacts, target)`（`linux-unpacked`）；`@deepseek-ai/libreoffice-kit-linux-x64-glibc` 已随锁文件发布，smoke 里的 Office 转换校验在 Linux 也能跑（旧的「Linux 跳过 Office」hunk 不再需要）；
+- 上游还有 `.github/workflows/linux-package.yml`（签名 / COS 发布链），我们不使用它，仍走 `.gitea/workflows/build-linux.yml`。
 
-| 文件 | 改什么 |
-|---|---|
-| `desktop-build-paths.mjs`（+`.d.mts`） | 支持目标集合与「目标→平台」映射加 `linux-x64` |
-| `package-target.ts` | 目标表加 `linux-x64`（`--linux` / `--x64`）；Linux 目标要求 Linux 构建机；免签名 Linux 复用 macOS 那套「本地默认环境」（不读 `.env.macos`、不带更新策略）；非 Windows 的打包并发取 4 |
-| `desktop-package-environment.mjs`（+`.d.mts`） | 校验阶段跳过 macOS / Windows 的签名与策略解析 |
-| `electron-builder-config.mjs` | Linux 段补 `icon` / `executableName`；**policy 与 update 都强制 undefined** —— 上游的 policy 解析只认 win32/darwin，带上它 Linux 上启动即抛 `desktop policy: unsupported platform`；而 update 一旦有值，electron-builder 会写出指向不存在 feed 的 `app-update.yml`，更新器反复失败 |
-| `prepare-runtime.ts` / `prepare-dsh.ts` | Electron 可执行文件路径：Linux 解包后是顶层 `electron`，不是 `Electron.app/Contents/MacOS/Electron` |
-| `prepare-cli.ts` | 非 Windows 都补 0755 —— 没有可执行位的 `dsh` 启动器跑不起来 |
-| `smoke-packaged-runtime.ts` | 打包后冒烟：Linux 的 electron-builder 产物是 `linux-unpacked`、执行文件叫 `deepseek-harness`（不是 `.app/Contents/MacOS/…`） |
-| `smoke-runtime.ts` | Linux 上跳过 Office（docx/xlsx/pptx→PDF）与 skill CLI 校验 —— 见下「已知差异」 |
-| `desktop-auto-update-environment.{mjs,d.mts}` / `desktop-release-store.ts` / `desktop-publish-targets.ts` / `desktop-upload-plan.ts` / `desktop-toolchain-preflight.ts` | 目标联合类型与 zod 枚举加 `linux-x64`；不改的话 `tsc -p tsconfig.host.json` 的 host aggregate check 直接失败（最容易漏的一层：运行时能跑，类型检查先炸） |
+**fork 侧仍要补的唯一一处**：`electron-builder-config.mjs` 的 feed 覆盖要排除 linux
+（`resolvedPlatform === 'linux' ? undefined : {...}`）——否则 Linux 包会被写上指向不存在的
+`ci-linux-x64` feed 的 `app-update.yml`。Linux 包保持「无 app-update.yml、手工下载升级」，
+与 Gitea `ci-linux` 固定 tag 的发布方式一致。
 
-**刻意没做的两件事**：
-
-1. **不做 Linux 自动更新**。AppImage 接 electron-updater 要另写 `latest-linux.yml` 与可用的 feed，
-   当前需求是「产物在自己机器上、手动下载快」。Linux 目标因此把 update 置空，
-   产物里没有 `app-update.yml`，更新器整体停用 —— 与「手动下载」的预期一致，不会对着空地址报错。
-2. **Linux 不进 COS / EdgeOne 上传链**。产物只发 Gitea Release，`desktop-upload-plan.ts` 里的
-   `linux-x64` 条目只是为了满足类型。
-
-**已知差异（Linux 独有）**：LibreOffice 引擎没有 Linux 原生包 —— npm 上
-`@deepseek-ai/libreoffice-kit-linux-x64-glibc` 是 404（只有 darwin / win32 / wasm）。
-准备阶段 `selectOfficeEngine` 会退到 wasm，`prepare-runtime` 的文档往返测试也过；
-但**打包后的应用里**，`@deepseek-ai/libreoffice-kit` 的原生分支会报
-「Installed LibreOfficeKit package is incomplete」，wasm 兜底被 desktop-host 的模块解析钩子挡住，
-于是应用内的 docx/xlsx/pptx → PDF 转换不可用。这属于上游能力缺口，不是本产物的问题，
-所以 `smoke-runtime.ts` 在 Linux 上跳过这两项校验 —— 其余（前端、插件路由、pnpm 插件安装/卸载）照旧全验。
-用得上文档转换的话，走 `dsh` CLI 的 office 技能（runtime 里那套 python 栈是好的）。
+`.gitea/workflows/build-linux.yml` 的「应用构建期补丁」步骤里对 `linux-x64` 的三条断言
+（`package-target.ts` / `desktop-build-paths.mjs` / `electron-builder-config.mjs`）用来在上游
+哪天撤掉 Linux 支持时响亮失败，而不是静默产出没有 linux 的包。
 
 ## Gitea 线：`.gitea/workflows/build-linux.yml`
 
 Linux 包的独立发布线，跑在自有 Gitea（`gitea.xingheng.work`）的 runner 上，产物发到本仓库 Release
 （tag `ci-linux`、文件名固定 `dsh-linux-x64.AppImage`），下载地址因此永久稳定。
+
+**触发**：fork 的 commit message 带 `[skip ci]`（防止 GitHub 上游那堆 workflow 在每次同步后烧配额），
+Gitea 同样认这个关键字 → push 事件不会起这条线。同步脚本 `dsh-gitea-sync.sh` 推完 master 后
+调 `POST /api/v1/repos/<repo>/actions/workflows/build-linux.yml/dispatches`（`{"ref":"master"}`）显式触发。
+`on: push` 保留着作为不带 `[skip ci]` 的推送的兜底。
 
 与 GitHub 线的关系：**代码同源**（同一分支、同一套补丁），**产物分工** —— GitHub 出 macOS，Gitea 出 Linux。
 

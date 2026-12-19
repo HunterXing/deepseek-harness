@@ -8,7 +8,7 @@ index 1fb787803c..9426354581 100644
 +  resolveDesktopAutoUpdateTarget,
    resolveDesktopUpdateChannel,
  } from '@deepseek-ai/dsh-desktop-publisher/desktop-auto-update-environment.mjs'
-@@ -90,7 +90,12 @@
+@@ -90,7 +90,14 @@
    if (windowsSigner !== undefined) {
      installWindowsNsisBootstrapSigner({ sign: windowsSigner })
    }
@@ -18,7 +18,9 @@ index 1fb787803c..9426354581 100644
 +  // 而上游的 publicUrl 是 COS 目录布局 + 必须的 DOWNLOAD_*_COS_BUCKET 等凭据，runner 上没有。
 +  // 所以不调上游的解析函数，feed 直接由 target 推导。
 +  const target = resolveDesktopAutoUpdateTarget(resolvedPlatform, resolvedArch)
-+  const update = { target, channel: 'nightly', publicUrl: `https://gitea.fibona.cn/hunterxing/deepseek-harness/releases/download/ci-${target}/` }
++  // [dsh-local] Linux（AppImage）保持 update=undefined：上游 0.3.0 起原生支持 linux 目标，
++  // [dsh-local] 本 fork 只给 mac 的固定 tag feed；linux 不写 app-update.yml（手工下载升级）。
++  const update = resolvedPlatform === 'linux' ? undefined : { target, channel: 'nightly', publicUrl: `https://gitea.fibona.cn/hunterxing/deepseek-harness/releases/download/ci-${target}/` }
    if (preparedRuntime !== undefined) buildPaths.dsh = preparedRuntime
    // electron-builder merges extraMetadata into the packaged manifest, so a build version here reaches
    // the artifact names, the update feed, and the installed app.getVersion() the updater compares against.
