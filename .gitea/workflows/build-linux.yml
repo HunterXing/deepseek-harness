@@ -16,7 +16,11 @@
 #      `sync-upstream` 的 rebase 因此永远能跑（同 GitHub 线）。
 #
 # 失败排障顺序：先看「探网」那步的四个码，再看「应用构建期补丁」的 git apply 输出，
-# 最后才是构建本身。上游改了这 15 个文件中的任何一个，补丁都会在那里响亮失败。
+# 最后才是构建本身。上游改了免签名补丁触及的那几个文件，补丁会在那里响亮失败。
+#
+# 触发方式：fork 的 commit message 带 [skip ci]（避免触发 GitHub 上游那一堆 workflow 烧配额），
+# Gitea 同样认这个关键字 → push 事件不会起这条流水线。由同步脚本 dsh-gitea-sync.sh 推完后
+# 调 workflow_dispatch API 显式触发（POST .../actions/workflows/build-linux.yml/dispatches）。
 
 name: Build Linux AppImage
 
@@ -120,19 +124,18 @@ jobs:
           pnpm config set registry https://registry.npmmirror.com
           pnpm install --frozen-lockfile
 
-      - name: 应用构建期补丁
+      - name: 应用构建期补丁（免签名 + Gitea feed）
         shell: bash
         working-directory: /root/dsh
         run: |
           set -euo pipefail
           git apply --check -p1 .ci/unsigned-macos.patch
           git apply -p1 .ci/unsigned-macos.patch
-          git apply --check -p1 .ci/linux.patch
-          git apply -p1 .ci/linux.patch
-          # 断言补丁真的改到了目标位置：git apply 成功但 hunk 落在别处这种事不该发生，
-          # 一旦发生就会静默跑出一条「没有 linux 目标」的流水线，所以这里硬校验。
+          # 上游 0.3.0 起原生支持 linux-x64（AppImage、签名/更新整链），原来那份 .ci/linux.patch 已退役删除。
+          # 断言上游仍带着 linux 目标：上游哪天撤掉它时在这里响亮失败，而不是打出一个没有 linux 的包。
           grep -q "'linux-x64': {" apps/desktop/scripts/package-target.ts
-          grep -q "process.platform === 'darwin' ? 'Electron.app/Contents/MacOS/Electron' : 'electron'" apps/desktop/scripts/prepare-dsh.ts
+          grep -q "'linux-x64': { platform: 'linux', arch: 'x64' }" apps/desktop/scripts/desktop-build-paths.mjs
+          grep -q "resolvedPlatform === 'linux'" apps/desktop/scripts/electron-builder-config.mjs
           git --no-pager diff --stat
 
       # prepare-runtime 用 Node 的 fetch 下载 node / python / wheels，在 runner 容器里会偶发
